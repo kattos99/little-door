@@ -12,13 +12,13 @@ export const PLACES = {
 };
 const SIDE = new THREE.Vector3(1, 0, -1).normalize(); // left to right on the screen
 
-let renderer, scene, camera, sun, air, clock;
+let renderer, scene, world, camera, sun, air, clock, vr = null;
 let hero, heroParts = {}, beacon, chest, chestLid, nightStuff, doorGlow, doorLeaf;
 const ticks = new Set(), clickable = [], pets = [], choiceBlocks = [], clouds = [];
 let walk = null, zoom = 34, zoomTo = 34, baseZoom = 34, onPlace = () => {}, locked = false, roam = true;
 const camTarget = new THREE.Vector3(), ray = new THREE.Raycaster();
 
-const box = (w, h, d, color, x = 0, y = 0, z = 0, parent = scene) => {
+const box = (w, h, d, color, x = 0, y = 0, z = 0, parent = world) => {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color }));
   m.position.set(x, y + h / 2, z);
   m.castShadow = m.receiveShadow = true;
@@ -62,7 +62,7 @@ function buildGround() {
   }
   mesh.receiveShadow = true;
   mesh.userData.ground = true;
-  scene.add(mesh);
+  world.add(mesh);
   clickable.push(mesh);
   box(n, 0.6, n, 0xb98a5e, 0, -1.6, 0); // earth under the grass
   box(n + 60, 0.4, n + 60, 0x4fc3d9, 0, -2.2, 0).castShadow = false; // water around the island
@@ -104,7 +104,7 @@ function buildPlaces() {
   doorGlow.castShadow = false;
   for (const [name, group] of [["mine", mine], ["bench", bench], ["heart", heart], ["door", house]]) {
     group.traverse((o) => { o.userData.place = name; if (o.isMesh) clickable.push(o); });
-    scene.add(group);
+    world.add(group);
   }
   house.position.set(-10, 0, -9.5);
   // flowers
@@ -121,7 +121,7 @@ function buildPlaces() {
     [[0, 0, 3, 0.7, 1.6], [1.2, 0.4, 2, 0.7, 1.4], [-1.3, 0.3, 1.6, 0.6, 1.2]].forEach(([x, y, w, h, d]) => { const m = box(w, h, d, 0xffffff, x, y, 0, cloud); m.material = soft; m.castShadow = m.receiveShadow = false; });
     cloud.userData.k = -24 + i * 13;
     cloud.rotation.y = -Math.PI / 4;
-    scene.add(cloud); clouds.push(cloud);
+    world.add(cloud); clouds.push(cloud);
   }
   ticks.add((t, dt) => clouds.forEach((c, i) => {
     c.userData.k += dt * 0.6; if (c.userData.k > 28) c.userData.k = -28;
@@ -155,7 +155,7 @@ function buildNight() {
   chest.traverse((o) => { o.userData.place = "chest"; if (o.isMesh) clickable.push(o); });
   nightStuff.add(chest);
   nightStuff.visible = false;
-  scene.add(nightStuff);
+  world.add(nightStuff);
   ticks.add((t) => {
     if (!nightStuff.visible) return;
     nightStuff.children.forEach((f) => { const u = f.userData; if (u.s !== undefined) f.position.set(u.x + Math.sin(t * 0.5 + u.s) * 1.2, u.y + Math.sin(t + u.s) * 0.5, u.z + Math.cos(t * 0.4 + u.s) * 1.2); });
@@ -175,7 +175,7 @@ function buildHero(colours) {
   box(0.1, 0.14, 0.05, 0x2d2a3e, -0.18, 1.65, 0.36, hero); box(0.1, 0.14, 0.05, 0x2d2a3e, 0.18, 1.65, 0.36, hero);
   box(0.26, 0.06, 0.05, 0xc0566b, 0, 1.45, 0.36, hero);
   hero.position.set(0, 0, 1);
-  scene.add(hero);
+  world.add(hero);
 }
 export function colourHero({ coat, hair }) {
   [heroParts.coat, heroParts.armL, heroParts.armR].forEach((m) => m.material.color.set(coat));
@@ -192,7 +192,7 @@ export function addPet(def) {
   const k = pets.length;
   g.userData = { off: new THREE.Vector3(Math.cos(k * 1.3) * (1.4 + k * 0.25), 0, Math.sin(k * 1.3) * (1.4 + k * 0.25) - 0.5), hop: k };
   g.position.copy(hero.position).add(g.userData.off);
-  scene.add(g);
+  world.add(g);
   pets.push(g);
 }
 
@@ -201,7 +201,7 @@ export function addShelf(picture) {
   if (shelfCount >= 30) return;
   const b = labelBlock(picture, "#fff8ea", 0.9), i = shelfCount++;
   b.position.set(-0.5 + (i % 10) * 1.05, 0.45 + Math.floor(i / 10) * 0.92, 9.9);
-  scene.add(b);
+  world.add(b);
 }
 
 export function burst(at, colour = 0xffc857) {
@@ -210,10 +210,10 @@ export function burst(at, colour = 0xffc857) {
     p.position.copy(at);
     const v = new THREE.Vector3((Math.random() - 0.5) * 6, 3 + Math.random() * 4, (Math.random() - 0.5) * 6);
     let life = 0;
-    scene.add(p);
+    world.add(p);
     const tick = (t, dt) => {
       life += dt; v.y -= 12 * dt; p.position.addScaledVector(v, dt); p.rotation.x += dt * 6;
-      if (life > 0.9) { scene.remove(p); ticks.delete(tick); }
+      if (life > 0.9) { world.remove(p); ticks.delete(tick); }
     };
     ticks.add(tick);
   }
@@ -222,6 +222,7 @@ export function burst(at, colour = 0xffc857) {
 // Floating answer blocks beside a place. onPick(index, block) is called when one is tapped.
 export function showChoices(place, labels, colour, onPick) {
   clearChoices();
+  if (vr) return vr.choices(labels, colour, onPick);
   const [sx, sz] = PLACES[place].stand, mid = (labels.length - 1) / 2;
   labels.forEach((text, i) => {
     const side = new THREE.MeshLambertMaterial({ color: colour }), front = new THREE.MeshBasicMaterial({ map: labelTexture(text, colour) });
@@ -229,18 +230,20 @@ export function showChoices(place, labels, colour, onPick) {
     b.userData = { choice: i, onPick, baseY: 2.9, shake: 0, born: clock.elapsedTime };
     b.position.set(sx, 2.9, sz).addScaledVector(SIDE, (i - mid) * 1.9);
     b.position.x -= 1.2; b.position.z -= 1.2;
-    scene.add(b); choiceBlocks.push(b); clickable.push(b);
+    world.add(b); choiceBlocks.push(b); clickable.push(b);
   });
 }
 export function clearChoices() {
-  choiceBlocks.splice(0).forEach((b) => { scene.remove(b); clickable.splice(clickable.indexOf(b), 1); });
+  if (vr) vr.clearChoices();
+  choiceBlocks.splice(0).forEach((b) => { world.remove(b); clickable.splice(clickable.indexOf(b), 1); });
 }
 // Where each answer block sits on the screen (used when testing with real clicks).
 export const choiceSpots = () => choiceBlocks.map((b) => { const v = b.position.clone().project(camera); return [Math.round(((v.x + 1) / 2) * innerWidth), Math.round(((1 - v.y) / 2) * innerHeight)]; });
 export const shake = (block) => { block.userData.shake = 0.5; };
 export function pop(block) {
+  if (vr) return vr.pop(block);
   burst(block.position.clone());
-  scene.remove(block);
+  world.remove(block);
   const i = choiceBlocks.indexOf(block);
   if (i >= 0) choiceBlocks.splice(i, 1);
   const j = clickable.indexOf(block);
@@ -254,20 +257,22 @@ export function setBeacon(place) {
 }
 export const focus = (close) => { zoomTo = baseZoom * (close ? 1.35 : 1); };
 export const setRoam = (v) => { roam = v; };
-export const placeHero = (x, z) => { walk = null; hero.position.set(x, 0, z); };
+export const placeHero = (x, z) => { walk = null; hero.position.set(x, 0, z); if (vr) vr.place(x, z); };
 export const lock = (v) => { locked = v; };
 export const setOnPlace = (fn) => { onPlace = fn; };
 export const heroAt = () => hero.position.clone();
 
-export function walkTo(x, z, then) {
+export function walkTo(x, z, then, face) {
+  if (vr) { hero.position.set(x, 0, z); return vr.go(x, z, then, face); }
   const lim = 10.2;
   walk = { to: new THREE.Vector3(Math.max(-lim, Math.min(lim, x)), 0, Math.max(-lim, Math.min(lim, z))), then };
 }
-export const walkToPlace = (place, then) => walkTo(...PLACES[place].stand, then);
+export const walkToPlace = (place, then) => walkTo(...PLACES[place].stand, then, PLACES[place].at);
 
 export function setNight(on) {
   const p = on ? NIGHT : DAY;
   document.body.classList.toggle("night", on);
+  if (vr) { scene.background = new THREE.Color(on ? 0x1b1846 : 0x8fdcf0); renderer.shadowMap.needsUpdate = true; }
   sun.color.set(p.sun); sun.intensity = p.sunPower;
   air.color.set(p.air); air.groundColor.set(p.ground); air.intensity = p.airPower;
   nightStuff.visible = on;
@@ -310,13 +315,13 @@ function frame() {
   });
   beacon.rotation.y = t * 2; beacon.position.y += Math.sin(t * 4) * 0.006;
   ticks.forEach((fn) => fn(t, dt));
+  if (vr) { vr.update(t, dt); renderer.render(scene, vr.camera); return; }
   zoom += (zoomTo - zoom) * Math.min(1, dt * 3);
   camTarget.lerp(hero.position, Math.min(1, dt * 3));
   camera.position.set(camTarget.x + 20, 20, camTarget.z + 20);
   camera.lookAt(camTarget.x, 1, camTarget.z);
   if (camera.zoom !== zoom) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
   renderer.render(scene, camera);
-  requestAnimationFrame(frame);
 }
 
 function size() {
@@ -339,6 +344,13 @@ function tap(e) {
   else if (u.ground && roam) walkTo(hit.point.x, hit.point.z);
 }
 
+// What the VR side needs from the world, and the switch that turns VR on.
+export const parts = () => ({ THREE, renderer, scene, world, clickable, hero, canRoam: () => roam && !locked, place: (name) => onPlace(name) });
+export function setVR(v) {
+  vr = v; hero.visible = !v;
+  scene.background = v ? new THREE.Color(0x8fdcf0) : null;
+}
+
 export function start(canvas, colours) {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -353,14 +365,15 @@ export function start(canvas, colours) {
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, far: 60 });
-  scene.add(air, sun);
+  world = new THREE.Group();
+  scene.add(world, air, sun);
   buildGround(); buildPlaces(); buildHero(colours); buildNight();
   beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.5), new THREE.MeshBasicMaterial({ color: 0xffc857 }));
   beacon.visible = false;
-  scene.add(beacon);
+  world.add(beacon);
   size();
   addEventListener("resize", size);
   canvas.addEventListener("pointerdown", tap);
   camTarget.copy(hero.position);
-  frame();
+  renderer.setAnimationLoop(frame);
 }

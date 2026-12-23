@@ -38,7 +38,8 @@
   #gear i { display: block; height: 4px; margin-top: 6px; border-radius: 2px; background: var(--teal); width: 0; }
   #gear.holding i { width: 100%; transition: width 1.2s linear; }
 
-  #card .panel { min-width: min(560px, 92vw); }
+  #card .panel { padding: 0; background: none; box-shadow: none; }
+  #panel { display: block; width: min(92vw, 118vh, 980px); height: auto; border-radius: 30px; box-shadow: 0 10px 0 rgba(45,42,62,.2); touch-action: none; }
   #card #help, #card #next { min-width: 120px; padding: 20px 30px; font-size: 40px; }
   #card #hear { width: 72px; height: 72px; }
   .pic { font-size: clamp(70px, 14vw, 130px); line-height: 1.1; }
