@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Olivia's Little Door</title>
+<style>
+  :root { --cream: #fff8ea; --ink: #2d2a3e; --teal: #2f9c95; --plum: #7c4f8e; --gold: #ffc857; --rose: #c94f6d; --soft: #efe4cc; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: linear-gradient(#8fdcf0, #d9f6ee 70%); color: var(--ink);
+    font-family: ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", "Segoe UI", system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
+  body.night { background: linear-gradient(#1b1846, #4a3a8c 75%); }
+  canvas#world { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  button { font: inherit; color: inherit; cursor: pointer; border: 0; }
+  [hidden] { display: none !important; }
+
+  #hud { position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: flex-start; gap: 12px; padding: 14px; pointer-events: none; }
+  #hud > * { pointer-events: auto; }
+  #keys { display: flex; gap: 8px; background: var(--cream); padding: 10px 14px; border-radius: 18px; box-shadow: 0 4px 0 rgba(45,42,62,.18); }
+  .gem { width: 30px; height: 30px; transform: rotate(45deg) scale(.8); border-radius: 6px; background: var(--soft); transition: background .3s, transform .3s; }
+  .gem.on { background: var(--gold); transform: rotate(45deg) scale(1); box-shadow: inset -5px -5px 0 rgba(0,0,0,.12); }
+  #bubble { margin: 0 auto; display: flex; align-items: center; gap: 12px; background: var(--cream); padding: 8px 10px 8px 22px; border-radius: 26px;
+    box-shadow: 0 4px 0 rgba(45,42,62,.18); font-size: clamp(18px, 2.6vw, 28px); font-weight: 700; max-width: 62vw; }
+  .round { width: 54px; height: 54px; border-radius: 50%; background: var(--teal); flex: none; display: grid; place-items: center; box-shadow: 0 4px 0 #1f746f; }
+  .round:active { transform: translateY(3px); box-shadow: 0 1px 0 #1f746f; }
+  .round svg { width: 28px; height: 28px; fill: #fff; }
+  #homeBtn { background: var(--plum); box-shadow: 0 4px 0 #563468; }
+
+  .screen { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(45,42,62,.14); }
+  .panel { background: var(--cream); border-radius: 30px; padding: clamp(20px, 4vw, 40px); box-shadow: 0 10px 0 rgba(45,42,62,.2); text-align: center; max-width: min(900px, 94vw); }
+  h1 { font-size: clamp(34px, 6vw, 64px); margin: 0 0 4px; color: var(--plum); letter-spacing: -.5px; }
+  .sub { font-size: clamp(16px, 2.2vw, 22px); margin: 0 0 26px; }
+  .big { font-size: clamp(22px, 3.4vw, 34px); font-weight: 700; padding: 18px 34px; border-radius: 22px; color: #fff; background: var(--teal); box-shadow: 0 6px 0 #1f746f; margin: 8px; }
+  .big.fr { background: var(--rose); box-shadow: 0 6px 0 #8f3149; }
+  .big.plain { background: var(--soft); color: var(--ink); box-shadow: 0 6px 0 #cdbf9f; }
+  .big:active { transform: translateY(4px); box-shadow: 0 2px 0 rgba(0,0,0,.3); }
+  #gear { position: fixed; right: 16px; bottom: 16px; background: var(--cream); padding: 12px 18px; border-radius: 16px; font-size: 15px; box-shadow: 0 4px 0 rgba(45,42,62,.18); }
+  #gear i { display: block; height: 4px; margin-top: 6px; border-radius: 2px; background: var(--teal); width: 0; }
+  #gear.holding i { width: 100%; transition: width 1.2s linear; }
+
+  #card .panel { min-width: min(560px, 92vw); }
+  #card #help, #card #next { min-width: 120px; padding: 20px 30px; font-size: 40px; }
+  #card #hear { width: 72px; height: 72px; }
+  .pic { font-size: clamp(70px, 14vw, 130px); line-height: 1.1; }
+  .slots, .tiles { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; margin: 18px 0; }
+  .slot, .tile { width: clamp(62px, 10vw, 92px); height: clamp(62px, 10vw, 92px); border-radius: 16px; display: grid; place-items: center; font-size: clamp(34px, 5.6vw, 52px); font-weight: 700; }
+  .slot { background: #fff; border: 4px dashed #d8c9a8; }
+  .slot.full { border: 4px solid var(--teal); background: #dff5f0; }
+  .tile { background: var(--gold); box-shadow: 0 6px 0 #d49b22; }
+  .tile.used { visibility: hidden; }
+  .tile.hint { outline: 6px solid var(--teal); }
+  .wrong { animation: wobble .4s; }
+  @keyframes wobble { 25% { transform: translateX(-9px) rotate(-5deg); } 75% { transform: translateX(9px) rotate(5deg); } }
+  .sentence { font-size: clamp(34px, 6.4vw, 68px); font-weight: 700; line-height: 1.5; margin: 10px 0 22px; letter-spacing: .5px; }
+  .sentence span { padding: 0 .12em; border-radius: 12px; cursor: pointer; }
+  .sentence span.lit { background: var(--gold); }
+  .doorframe { border: 10px solid var(--teal); border-radius: 26px 26px 12px 12px; padding: 14px 22px; background: #fff; }
+  .line { font-size: clamp(22px, 3.6vw, 36px); font-weight: 700; margin: 10px 0; }
+  .word { font-size: clamp(56px, 11vw, 110px); font-weight: 700; margin: 10px 0 20px; }
+  .opts { display: flex; justify-content: center; flex-wrap: wrap; gap: 14px; margin: 18px 0; }
+  .opts .tile { width: auto; min-width: 92px; padding: 0 22px; }
+  .note { font-size: 15px; opacity: .75; margin-top: 10px; }
+  #fade { position: fixed; inset: 0; background: #1c1a3a; opacity: 0; pointer-events: none; transition: opacity .7s; }
+  #fade.on { opacity: 1; }
+
+  #grown { background: var(--cream); display: block; overflow: auto; padding: 0; user-select: text; -webkit-user-select: text; }
+  #grown .in { max-width: 920px; margin: 0 auto; padding: 26px 20px 80px; font-family: "Segoe UI", system-ui, sans-serif; font-size: 16px; line-height: 1.5; }
+  #grown h2 { font-size: 30px; margin: 0; color: var(--plum); }
+  #grown h3 { font-size: 19px; margin: 30px 0 8px; }
+  #grown .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+  #grown ol { margin: 0; padding-left: 22px; }
+  .btn { padding: 9px 16px; border-radius: 10px; background: var(--teal); color: #fff; font-weight: 600; font-size: 15px; }
+  .btn.quiet { background: var(--soft); color: var(--ink); }
+  .btn.warn { background: var(--rose); }
+  .tabs { display: flex; gap: 8px; margin: 22px 0 0; }
+  .tabs .btn[aria-pressed="false"] { background: var(--soft); color: var(--ink); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { padding: 4px 10px; border-radius: 8px; background: #eee6d3; font-weight: 600; }
+  .chip small { font-weight: 400; opacity: .7; margin-left: 4px; }
+  .r1 { background: #f6c1bd; } .r2 { background: #fbe3a1; } .r3 { background: #bfe5c4; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 8px 0; }
+  #grown input[type=text], #grown select { font: inherit; padding: 8px 10px; border-radius: 10px; border: 2px solid #d8c9a8; background: #fff; min-width: 260px; }
+  #grown table { border-collapse: collapse; } #grown td, #grown th { padding: 4px 14px 4px 0; text-align: left; }
+  .rec { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+  .rec div { background: #fff; border-radius: 10px; padding: 8px 10px; display: flex; align-items: center; gap: 8px; }
+  .rec b { font-size: 22px; min-width: 44px; }
+</style>
+</head>
+<body>
+<canvas id="world"></canvas>
+
+<div id="hud" hidden>
+  <div id="keys"><div class="gem"></div><div class="gem"></div><div class="gem"></div></div>
+  <div id="bubble"><span id="say"></span>
+    <button class="round" id="againBtn" aria-label="Hear it again"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.500-4zM14 3.200v2.100a7 7 0 0 1 0 13.400v2.100a9 9 0 0 0 0-17.600z"/></svg></button>
+  </div>
+  <button class="round" id="homeBtn" aria-label="Home"><svg viewBox="0 0 24 24"><path d="M12 3 2 12h3v8h5v-6h4v6h5v-8h3z"/></svg></button>
+</div>
+
+<div id="title" class="screen">
+  <div class="panel">
+    <h1>Olivia's Little Door</h1>
+    <p class="sub" id="titleLine">Find three gold keys. Then read the door to see what is behind it.</p>
+    <button class="big" data-lang="en">English day</button>
+    <button class="big fr" data-lang="fr">Jour français</button>
+  </div>
+  <button id="gear">For the grown-up: press and hold<i></i></button>
+</div>
+
+<div id="card" class="screen" hidden><div class="panel" id="cardIn"></div></div>
+<div id="grown" class="screen" hidden><div class="in" id="grownIn"></div></div>
+<div id="fade"></div>
+
+<script type="module" src="src/game.js"></script>
+</body>
+</html>
